@@ -4,19 +4,19 @@ let
   rocReleases = {
     x86_64-linux = {
       target = "linux_x86_64";
-      sha256 = "043c426ea85dcdbd427951eaed246f0c10c171d988f2598782233a6dae43379d";
+      sha256 = "40f3e43f762dbf18597201739a6f645badcd05edbf9ea353805c5453a9336cfd";
     };
     aarch64-linux = {
       target = "linux_arm64";
-      sha256 = "b3e0a9dbc922f3802702a55a1869ad2c2e4f4dc935d8a9d1b26c3612668dff43";
+      sha256 = "635c38a0128fdc77cfe4f225ecd2e213e24f04fe65e3ccbafea5ca20e041d01f";
     };
     x86_64-darwin = {
       target = "macos_x86_64";
-      sha256 = "ea9b38b5e4708cbe42c92077e816f5241299da1aa3f4c46e8cb933b1aa2af858";
+      sha256 = "12ac24a0eea147134d74b060746388e7f1981db996c2fbeb47c21f2fafd9ca45";
     };
     aarch64-darwin = {
       target = "macos_apple_silicon";
-      sha256 = "e8228040c701e130254c72539a1d0f1b150d78c00058747edb0edae51ba5dbc8";
+      sha256 = "6143ed7eb2b5bebaefa6c4b48f97dede0e97644d4fde076b6258076cbecfc504";
     };
   };
   rocRelease =
@@ -24,7 +24,7 @@ let
       or (throw "no roc release for ${pkgs.stdenv.hostPlatform.system}");
   roc = pkgs.stdenvNoCC.mkDerivation rec {
     pname = "roc";
-    version = "0.1.0_RC1";
+    version = "0.1.0";
     src = pkgs.fetchurl {
       url = "https://github.com/roc-lang/roc/releases/download/${version}/roc-${rocRelease.target}-${version}.tar.gz";
       inherit (rocRelease) sha256;
