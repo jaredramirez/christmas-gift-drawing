@@ -2,7 +2,7 @@
 
 Development requires [Nix](https://nixos.org/download/) and
 [devenv 2.x](https://devenv.sh/getting-started/). The environment pins
-Roc 0.1.0_RC1 and devenv modules v2.1.2; `devenv.lock` pins the Nix inputs.
+Roc 0.1.0 and devenv modules v2.1.2; `devenv.lock` pins the Nix inputs.
 The app uses the [basic-cli](https://github.com/roc-lang/basic-cli) platform
 and [roc-random](https://github.com/kili-ilo/roc-random), which Roc downloads
 on first use.
