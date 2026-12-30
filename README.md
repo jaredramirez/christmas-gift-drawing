@@ -16,6 +16,9 @@ just test
 
 With direnv installed, `direnv allow` activates the same environment automatically.
 
+CI runs `just check`, `just test` and `just verify` on every pull request and
+push to main, with the Roc release and checksum from `devenv.nix`.
+
 Create `people.json` with an ordered list of people (names must be unique):
 
 ```json
