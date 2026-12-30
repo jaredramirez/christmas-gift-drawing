@@ -4,13 +4,14 @@ import b64.Base64
 
 ## Proofs that the link encoder loses nothing, for every possible input
 ##
-## The links use niclas-ahden/roc-base64's standard `Base64.encode`. Base64
-## turns each three bytes into one 24-bit number and cuts it into four 6-bit
-## indices into the 64-letter alphabet; a final one or two bytes are padded
-## with zero bytes. Solve proves the arithmetic of one chunk for all 2^24
-## inputs at once and checks the library's encoder against it, and the
-## round-trip target fuzzes the library on longer inputs, where it switches
-## to SIMD.
+## The links use niclas-ahden/roc-base64's `Base64.encode_url`: the URL-safe
+## alphabet, with `-` and `_` for 62 and 63, and no padding. Base64 turns each
+## three bytes into one 24-bit number and cuts it into four 6-bit indices into
+## the 64-letter alphabet; a final one or two bytes are filled out with zero
+## bytes and written as two or three characters. Solve proves the arithmetic
+## of one chunk for all 2^24 inputs at once and checks the library's encoder
+## against it, and the round-trip target fuzzes the library on longer inputs,
+## where it switches to SIMD.
 Base64Proof := [].{
 
 	## The four indices of a chunk, most significant first
@@ -44,7 +45,7 @@ Base64Proof := [].{
 			Solve.all(indices(v).map(|i| i.lt(Solve.num(64))).append(out.eq(bytes)))
 		},
 		concrete: |v| {
-			chars = Base64.encode([v.b0.value().to_u8_wrap(), v.b1.value().to_u8_wrap(), v.b2.value().to_u8_wrap()]).to_utf8()
+			chars = Base64.encode_url([v.b0.value().to_u8_wrap(), v.b1.value().to_u8_wrap(), v.b2.value().to_u8_wrap()]).to_utf8()
 			if chars.len() == 4 {
 				chars.fold(0.U64, |acc, c| acc.shl_wrap(6).bitwise_or((value_of(c) ?? 255).to_u64()))
 			} else {
@@ -84,7 +85,7 @@ Base64Proof := [].{
 		},
 	})
 
-	## The six bits a standard alphabet character stands for, from RFC 4648
+	## The six bits a URL-safe alphabet character stands for, from RFC 4648
 	value_of : U8 -> Try(U8, [Invalid])
 	value_of = |c|
 		if c >= 'A' and c <= 'Z' {
@@ -93,50 +94,49 @@ Base64Proof := [].{
 			Ok(c - 'a' + 26)
 		} else if c >= '0' and c <= '9' {
 			Ok(c - '0' + 52)
-		} else if c == '+' {
+		} else if c == '-' {
 			Ok(62)
-		} else if c == '/' {
+		} else if c == '_' {
 			Ok(63)
 		} else {
 			Err(Invalid)
 		}
 
-	## A plain decoder, written from RFC 4648 and sharing no code with the library
+	## A plain decoder for unpadded URL-safe base64, written from RFC 4648 and
+	## sharing no code with the library. A last group of two or three
+	## characters holds one or two bytes.
 	decode : Str -> Try(List(U8), [Invalid])
 	decode = |text| {
 		chars = text.to_utf8()
-		if chars.len() % 4 != 0 {
+		if chars.len() % 4 == 1 {
 			return Err(Invalid)
 		}
 		var $out = []
 		var $rest = chars
 		while !$rest.is_empty() {
-			quad = $rest.take_first(4)
+			group = $rest.take_first(4)
 			$rest = $rest.drop_first(4)
-			padding = quad.count_if(|c| c == '=')
-			if padding > 2 or (padding > 0 and !$rest.is_empty()) or quad.take_first(4 - padding).any(|c| c == '=') {
-				return Err(Invalid)
-			}
 			var $n = 0.U32
-			for c in quad {
-				v = if (c == '=') 0 else value_of(c)?
+			for c in group {
+				v = value_of(c)?
 				$n = $n.shl_wrap(6).bitwise_or(v.to_u32())
 			}
+			$n = $n.shl_wrap((6 * (4 - group.len())).to_u8_wrap())
 			bytes = [$n.shr_zf_wrap(16).to_u8_wrap(), $n.shr_zf_wrap(8).to_u8_wrap(), $n.to_u8_wrap()]
-			$out = $out.concat(bytes.take_first(3 - padding))
+			$out = $out.concat(bytes.take_first(group.len() - 1))
 		}
 		Ok($out)
 	}
 
-	## Encoding any bytes gives standard padded base64 that both this decoder
+	## Encoding any bytes gives unpadded URL-safe base64 that both this decoder
 	## and the library's decode back to them
 	round_trip_test : List(U8) -> Fuzz.Outcome
 	round_trip_test = |bytes| {
-		text = Base64.encode(bytes)
-		if text.to_utf8().len() == (bytes.len() + 2) // 3 * 4 and decode(text) == Ok(bytes) and Base64.decode(text) == Ok(bytes) {
+		text = Base64.encode_url(bytes)
+		if text.to_utf8().len() == (bytes.len() * 4 + 2) // 3 and decode(text) == Ok(bytes) and Base64.decode_url(text) == Ok(bytes) {
 			Fuzz.keep
 		} else {
-			crash "encoding ${Str.inspect(bytes)} gave ${Str.inspect(text)}, which decodes to ${Str.inspect(Base64.decode(text))}"
+			crash "encoding ${Str.inspect(bytes)} gave ${Str.inspect(text)}, which decodes to ${Str.inspect(Base64.decode_url(text))}"
 		}
 	}
 
@@ -144,6 +144,7 @@ Base64Proof := [].{
 		examples: [
 			Fuzz.example({ name: "empty", revision: "1", make: || [] }),
 			Fuzz.example({ name: "every-tail", revision: "1", make: || [0, 255, 128, 63, 191] }),
+			Fuzz.example({ name: "url-safe-characters", revision: "1", make: || [255, 239, 190] }),
 		],
 		name: "base64-round-trip",
 		generator: Fuzz.list(Fuzz.u8, 64),
@@ -153,6 +154,10 @@ Base64Proof := [].{
 }
 
 # The decoder agrees with RFC 4648's test vectors, so the round trip checks something
-expect Base64Proof.decode("Zm9vYmE=") == Ok("fooba".to_utf8())
-expect Base64Proof.decode("Zg==") == Ok("f".to_utf8())
-expect Base64Proof.decode("Zg=a") == Err(Invalid)
+expect Base64Proof.decode("Zm9vYmE") == Ok("fooba".to_utf8())
+expect Base64Proof.decode("Zm9vYg") == Ok("foob".to_utf8())
+expect Base64Proof.decode("Zm9vYmFy") == Ok("foobar".to_utf8())
+expect Base64Proof.decode("_---") == Ok([255, 239, 190])
+expect Base64Proof.decode("Zg==") == Err(Invalid)
+expect Base64Proof.decode("/+++") == Err(Invalid)
+expect Base64Proof.decode("Zm9vY") == Err(Invalid)

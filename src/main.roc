@@ -75,7 +75,7 @@ run! = |os_args| {
 			book: gifts.book,
 			other_givers: Draw.other_givers(givers, gifts)?,
 		}
-		data = Base64.encode(Json.to_str(payload).to_utf8())
+		data = Base64.encode_url(Json.to_str(payload).to_utf8())
 		Stdout.line!("${name} : ${base_url}${data}")?
 	}
 	Ok({})
