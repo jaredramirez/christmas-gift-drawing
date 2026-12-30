@@ -101,7 +101,8 @@ error_message = |err|
 		ReadFailed(name) => "Could not read ${name}"
 		ParseFailed(name, msg) => "Could not parse ${name}: ${msg}"
 		TooFewPeople(count) => "At least ${Draw.min_people.to_str()} people are needed, but there are ${count.to_str()}"
-		DuplicateNames(names) => "Names must be unique, but these repeat: ${Str.join_with(names, ", ")}"
+		InvalidNames(names) => "Names must not be blank or start or end with a space: ${Str.join_with(names.map(Str.inspect), ", ")}"
+		DuplicateNames(names) => "Names must be unique, ignoring case, but these repeat: ${Str.join_with(names, ", ")}"
 		UnknownPreviousNames(names) => "Names in the previous draw are not in people.json: ${Str.join_with(names, ", ")}"
 		CannotAvoidPrevious(names) =>
 			"No draw can avoid the previous one: these people have fewer than 2 others they did not give to last time: ${Str.join_with(names, ", ")}"

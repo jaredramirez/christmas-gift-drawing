@@ -12,6 +12,7 @@ Draw := [].{
 
 	DrawErr : [
 		TooFewPeople(U64),
+		InvalidNames(List(Str)),
 		DuplicateNames(List(Str)),
 		UnknownPreviousNames(List(Str)),
 		CannotAvoidPrevious(List(Str)),
@@ -74,9 +75,14 @@ Draw := [].{
 			return Err(TooFewPeople(count))
 		}
 
+		invalid = people.keep_if(|name| name.is_empty() or name.trim() != name)
+		if !invalid.is_empty() {
+			return Err(InvalidNames(invalid))
+		}
+
 		duplicates = repeated(people)
 		if !duplicates.is_empty() {
-			return Err(DuplicateNames(duplicates.to_list()))
+			return Err(DuplicateNames(duplicates))
 		}
 
 		previous_names = previous.to_list().join_map(|(giver, gifts)| [giver].concat(recipients(gifts)))
@@ -89,16 +95,26 @@ Draw := [].{
 		draw_valid(people, previous, Random.seed(seed))
 	}
 
-	## The items that appear more than once
-	repeated : List(Str) -> Set(Str)
-	repeated = |items| {
-		var $seen = Set.empty()
-		var $repeats = Set.empty()
-		for item in items {
-			if $seen.contains(item) {
-				$repeats = $repeats.insert(item)
+	## The names that name the same person as another, ignoring ASCII case, as
+	## written and in the order they first repeat
+	repeated : List(Str) -> List(Str)
+	repeated = |names| {
+		var $first = Dict.empty()
+		var $repeats = []
+		for name in names {
+			key = name.with_ascii_lowercased()
+			match $first.get(key) {
+				Ok(first) => {
+					for same in [first, name] {
+						if !$repeats.contains(same) {
+							$repeats = $repeats.append(same)
+						}
+					}
+				}
+				Err(_) => {
+					$first = $first.insert(key, name)
+				}
 			}
-			$seen = $seen.insert(item)
 		}
 		$repeats
 	}
@@ -352,6 +368,10 @@ expect List.from_iter((0.U32).until(20)).all(
 expect Draw.draw(["1", "2", "3", "4"], Dict.empty(), 0) == Err(TooFewPeople(4))
 expect Draw.draw(["1", "2", "3", "4", "1"], Dict.empty(), 0) == Err(DuplicateNames(["1"]))
 expect Draw.draw(["1", "2", "3", "2", "1", "1"], Dict.empty(), 0) == Err(DuplicateNames(["2", "1"]))
+
+# Names that differ only by case are one person, and blank or padded names are refused
+expect Draw.draw(["Eve", "Ann", "BOB", "Cal", "Bob"], Dict.empty(), 0) == Err(DuplicateNames(["BOB", "Bob"]))
+expect Draw.draw(["Eve", "Ann", "BOB", "  ", "Bob "], Dict.empty(), 0) == Err(InvalidNames(["  ", "Bob "]))
 
 expect {
 	previous = Dict.from_list([("9", { small1: "1", small2: "2", big: "3", book: "9" })])
