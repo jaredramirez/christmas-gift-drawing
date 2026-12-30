@@ -325,17 +325,17 @@ Draw := [].{
 		Ok($others)
 	}
 
-	## Every gift type is a full cycle, and everyone has four different
-	## recipients, none of them themselves
+	## Each person receives exactly one of these gifts, and no one else does
+	receives_once : List(Str), List(Str) -> Bool
+	receives_once = |people, received| received.len() == people.len() and people.all(|person| received.count_if(|name| name == person) == 1)
+
+	## Everyone gives and receives one gift of each type, and gives to four
+	## different people, none of them themselves
 	is_valid : List(Str), Assignments -> Bool
 	is_valid = |people, assignments| {
-		gives_once = gift_types.all(
-			|(_, gift_type)| {
-				received = assignments.to_list().map(|(_, gifts)| gift_type(gifts))
-				people.all(|person| received.count_if(|name| name == person) == 1)
-			},
-		)
-		distinct = assignments.to_list().all(|(giver, gifts)| gives_properly(giver, gifts))
+		givers = assignments.to_list()
+		gives_once = gift_types.all(|(_, gift_type)| receives_once(people, givers.map(|(_, gifts)| gift_type(gifts))))
+		distinct = givers.all(|(giver, gifts)| gives_properly(giver, gifts))
 		assignments.keys() == people and gives_once and distinct
 	}
 
