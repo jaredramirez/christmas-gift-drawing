@@ -8,6 +8,7 @@ import pf.Path
 import pf.Random as PlatformRandom
 import pf.Stderr
 import pf.Stdout
+import Args
 import Base64
 import Draw
 
@@ -25,26 +26,6 @@ usage =
 	\\                   giver to their small1, small2, big, and book recipients
 	\\  --help           Show this message
 
-Args : {
-	seed : [Fixed(U32), Fresh],
-	previous : [File(Str), NoPrevious],
-	help : Bool,
-}
-
-parse_args : List(Str), Args -> Try(Args, [BadArgs(Str)])
-parse_args = |args, parsed|
-	match args {
-		[] => Ok(parsed)
-		["--help", .. as rest] => parse_args(rest, { ..parsed, help: True })
-		["--seed", value, .. as rest] =>
-			match U32.from_str(value) {
-				Ok(seed) => parse_args(rest, { ..parsed, seed: Fixed(seed) })
-				Err(_) => Err(BadArgs("--seed must be an integer from 0 to 4294967295, but got ${value}"))
-			}
-		["--previous", path, .. as rest] => parse_args(rest, { ..parsed, previous: File(path) })
-		[other, ..] => Err(BadArgs("Unknown or incomplete argument: ${other}"))
-	}
-
 ## Read and parse a JSON file
 read_json! : Str => Try(a, [ReadFailed(Str), ParseFailed(Str, Str)]) where [a.Json.Parseable([InvalidJson(Str)])]
 read_json! = |name| {
@@ -55,7 +36,7 @@ read_json! = |name| {
 }
 
 run! = |os_args| {
-	args = parse_args(os_args.map(OsStr.display), { seed: Fresh, previous: NoPrevious, help: False })?
+	args = Args.parse(os_args.map(OsStr.display))?
 	if args.help {
 		Stdout.line!(usage)?
 		return Ok({})
