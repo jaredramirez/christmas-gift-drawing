@@ -6,7 +6,7 @@ devenv.local.nix
 devenv.local.yaml
 last-year.json
 fuzz-out
-.roc-fuzz
+.roc-star
 /main
 follow-up.jsonl
 phones.json

@@ -60,7 +60,9 @@ recorded in `past-gens/`.
   rebuilt from `past-gens/2026.txt`. `just follow-up prepare` writes the messages,
   `just follow-up contacts` saves phone numbers to `phones.json`, and
   `just follow-up send` lists who would get a text (`--send` to send).
-- `src/fuzz.roc`: a [roc-fuzz](https://github.com/lukewilliamboswell/roc-fuzz)
-  target that checks the draw rules. `just fuzz 30` checks its examples, then
-  explores for 30 seconds.
+- `src/quality.roc`: a [roc-star](https://lukewilliamboswell.github.io/roc-star/)
+  suite that checks the draw rules. `just verify` runs every target once and
+  writes its evidence to `.roc-star/results.sqlite`; `just fuzz draw 30`
+  explores one fuzz target for 30 seconds. The shipped app does not depend on
+  roc-star.
 - `roc-bugs/`: small reproductions of problems found in Roc and its libraries
