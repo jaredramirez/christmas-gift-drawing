@@ -1,4 +1,5 @@
 app [main!] {
+	b64: "https://github.com/niclas-ahden/roc-base64/releases/download/1.0.3/NnPiigz8foJaTpjCYykaPBb3H48jpMCQEoj6nrE73k3.tar.zst",
 	pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
 	rand: "https://github.com/kili-ilo/roc-random/releases/download/0.9.3/HoULZB8QzktiNPYSe9myzy9JQzm1nMbjDPVWoA63QpVf.tar.zst",
 }
@@ -9,7 +10,7 @@ import pf.Random as PlatformRandom
 import pf.Stderr
 import pf.Stdout
 import Args
-import Base64
+import b64.Base64
 import Draw
 
 base_url : Str
@@ -74,7 +75,7 @@ run! = |os_args| {
 			book: gifts.book,
 			other_givers: Draw.other_givers(givers, gifts)?,
 		}
-		data = Base64.encode(Json.to_str(payload).to_utf8())?
+		data = Base64.encode(Json.to_str(payload).to_utf8())
 		Stdout.line!("${name} : ${base_url}${data}")?
 	}
 	Ok({})

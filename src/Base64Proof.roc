@@ -1,18 +1,19 @@
 import star.Fuzz
 import star.Solve
-import Base64
+import b64.Base64
 
 ## Proofs that the link encoder loses nothing, for every possible input
 ##
-## `Base64.encode` turns each three bytes into one 24-bit number and cuts it
-## into four 6-bit indices into the 64-letter alphabet; a final one or two
-## bytes are padded with zero bytes. Solve proves the arithmetic of one chunk
-## for all 2^24 inputs at once, and the round-trip target fuzzes the list
-## handling around it.
+## The links use niclas-ahden/roc-base64's standard `Base64.encode`. Base64
+## turns each three bytes into one 24-bit number and cuts it into four 6-bit
+## indices into the 64-letter alphabet; a final one or two bytes are padded
+## with zero bytes. Solve proves the arithmetic of one chunk for all 2^24
+## inputs at once and checks the library's encoder against it, and the
+## round-trip target fuzzes the library on longer inputs, where it switches
+## to SIMD.
 Base64Proof := [].{
 
-	## The symbolic copy of `Base64.join` and `Base64.index`: the four indices
-	## of a chunk, most significant first
+	## The four indices of a chunk, most significant first
 	indices : { b0 : Solve.Uint, b1 : Solve.Uint, b2 : Solve.Uint } -> List(Solve.Uint)
 	indices = |{ b0, b1, b2 }| {
 		n = b0.to_width(32).shl_wrap(16).bitwise_or(b1.to_width(32).shl_wrap(8)).bitwise_or(b2.to_width(32)).shared()
@@ -30,8 +31,9 @@ Base64Proof := [].{
 	}
 
 	## Every chunk's indices fit the alphabet and put back together give its
-	## three bytes. The paired check runs the compiled `Base64.join` and
-	## `Base64.index` on the proof's edge cases and compares.
+	## three bytes. The paired check encodes the proof's edge cases with the
+	## compiled library, reads the four characters back with `value_of`, and
+	## compares; any other character or length gives a different number.
 	chunk_target = Solve.prove_and_check_derived({
 		name: "base64-chunk",
 		vars: { b0: Solve.u8, b1: Solve.u8, b2: Solve.u8 }.Solve,
@@ -39,12 +41,15 @@ Base64Proof := [].{
 		symbolic: |v| reassemble(indices(v)),
 		claim: |v, out| {
 			bytes = v.b0.to_width(32).shl_wrap(16).bitwise_or(v.b1.to_width(32).shl_wrap(8)).bitwise_or(v.b2.to_width(32))
-			alphabet_size = Solve.num(Base64.alphabet.len())
-			Solve.all(indices(v).map(|i| i.lt(alphabet_size)).append(out.eq(bytes)))
+			Solve.all(indices(v).map(|i| i.lt(Solve.num(64))).append(out.eq(bytes)))
 		},
 		concrete: |v| {
-			n = Base64.join(v.b0.value().to_u8_wrap(), v.b1.value().to_u8_wrap(), v.b2.value().to_u8_wrap())
-			[18, 12, 6, 0].fold(0.U64, |acc, shift| acc.shl_wrap(6).bitwise_or(Base64.index(n, shift)))
+			chars = Base64.encode([v.b0.value().to_u8_wrap(), v.b1.value().to_u8_wrap(), v.b2.value().to_u8_wrap()]).to_utf8()
+			if chars.len() == 4 {
+				chars.fold(0.U64, |acc, c| acc.shl_wrap(6).bitwise_or((value_of(c) ?? 255).to_u64()))
+			} else {
+				(1.U64).shl_wrap(24)
+			}
 		},
 	})
 
@@ -79,23 +84,26 @@ Base64Proof := [].{
 		},
 	})
 
-	## A plain decoder, written from RFC 4648 and sharing no code with the encoder
+	## The six bits a standard alphabet character stands for, from RFC 4648
+	value_of : U8 -> Try(U8, [Invalid])
+	value_of = |c|
+		if c >= 'A' and c <= 'Z' {
+			Ok(c - 'A')
+		} else if c >= 'a' and c <= 'z' {
+			Ok(c - 'a' + 26)
+		} else if c >= '0' and c <= '9' {
+			Ok(c - '0' + 52)
+		} else if c == '+' {
+			Ok(62)
+		} else if c == '/' {
+			Ok(63)
+		} else {
+			Err(Invalid)
+		}
+
+	## A plain decoder, written from RFC 4648 and sharing no code with the library
 	decode : Str -> Try(List(U8), [Invalid])
 	decode = |text| {
-		value_of = |c|
-			if c >= 'A' and c <= 'Z' {
-				Ok(c - 'A')
-			} else if c >= 'a' and c <= 'z' {
-				Ok(c - 'a' + 26)
-			} else if c >= '0' and c <= '9' {
-				Ok(c - '0' + 52)
-			} else if c == '+' {
-				Ok(62)
-			} else if c == '/' {
-				Ok(63)
-			} else {
-				Err(Invalid)
-			}
 		chars = text.to_utf8()
 		if chars.len() % 4 != 0 {
 			return Err(Invalid)
@@ -120,13 +128,17 @@ Base64Proof := [].{
 		Ok($out)
 	}
 
-	## Encoding any bytes gives standard padded base64 that decodes back to them
+	## Encoding any bytes gives standard padded base64 that both this decoder
+	## and the library's decode back to them
 	round_trip_test : List(U8) -> Fuzz.Outcome
-	round_trip_test = |bytes|
-		match Base64.encode(bytes) {
-			Ok(text) if text.to_utf8().len() == (bytes.len() + 2) // 3 * 4 and decode(text) == Ok(bytes) => Fuzz.keep
-			other => crash "encoding ${Str.inspect(bytes)} gave ${Str.inspect(other)}"
+	round_trip_test = |bytes| {
+		text = Base64.encode(bytes)
+		if text.to_utf8().len() == (bytes.len() + 2) // 3 * 4 and decode(text) == Ok(bytes) and Base64.decode(text) == Ok(bytes) {
+			Fuzz.keep
+		} else {
+			crash "encoding ${Str.inspect(bytes)} gave ${Str.inspect(text)}, which decodes to ${Str.inspect(Base64.decode(text))}"
 		}
+	}
 
 	round_trip_target = Fuzz.target_with({
 		examples: [
