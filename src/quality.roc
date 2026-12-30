@@ -5,6 +5,7 @@ app [target] {
 
 import star.Fuzz
 import star.Star
+import Args
 import Draw
 
 ## People named "0", "1", ...
@@ -182,4 +183,86 @@ previous_target = Fuzz.target_with({
 	show: |bytes| Str.inspect(previous_from(bytes)),
 })
 
-target = Star.suite([draw_target, names_target, previous_target])
+## Command line words, including each option, its values, and some bad values
+arg_pool : List(Str)
+arg_pool = ["--seed", "--previous", "--help", "7", "42", "last.json", "-1", "4294967296", "--other"]
+
+args_from : List(U8) -> List(Str)
+args_from = |picks| picks.map(|pick| arg_pool.get(pick.to_u64() % arg_pool.len()) ?? "")
+
+## What the options should parse to: each option takes the next word as its
+## value, and an option given twice is an error
+expected_args : List(Str) -> Try({ seeds : List(Str), paths : List(Str), help : Bool }, [Bad])
+expected_args = |args| {
+	var $i = 0
+	var $seeds = []
+	var $paths = []
+	var $help = Bool.False
+	while $i < args.len() {
+		word = args.get($i) ?? ""
+		value = args.get($i + 1)
+		if word == "--help" {
+			$help = Bool.True
+			$i = $i + 1
+		} else {
+			match (word, value) {
+				("--seed", Ok(seed)) => {
+					$seeds = $seeds.append(seed)
+					$i = $i + 2
+				}
+				("--previous", Ok(path)) => {
+					$paths = $paths.append(path)
+					$i = $i + 2
+				}
+				_ => return Err(Bad)
+			}
+		}
+	}
+	Ok({ seeds: $seeds, paths: $paths, help: $help })
+}
+
+previous_of : List(Str) -> [File(Str), NoPrevious]
+previous_of = |paths|
+	match paths {
+		[path] => File(path)
+		_ => NoPrevious
+	}
+
+## Parsing agrees with `expected_args`, refusing an option given twice and any
+## seed that is not a U32
+args_test : List(U8) -> Fuzz.Outcome
+args_test = |picks| {
+	args = args_from(picks)
+	expected = match expected_args(args) {
+		Ok({ seeds, paths, help }) if seeds.len() <= 1 and paths.len() <= 1 =>
+			match seeds {
+				[] => Ok({ seed: Fresh, previous: previous_of(paths), help })
+				[seed] =>
+					match U32.from_str(seed) {
+						Ok(n) => Ok({ seed: Fixed(n), previous: previous_of(paths), help })
+						Err(_) => Err(Refused)
+					}
+				_ => Err(Refused)
+			}
+		_ => Err(Refused)
+	}
+	match (Args.parse(args), expected) {
+		(Ok(parsed), Ok(wanted)) if parsed == wanted => Fuzz.keep
+		(Err(BadArgs(_)), Err(Refused)) => Fuzz.keep
+		(got, _) => crash "parsed ${Str.inspect(args)} as ${Str.inspect(got)}, but expected ${Str.inspect(expected)}"
+	}
+}
+
+args_target = Fuzz.target_with({
+	examples: [
+		Fuzz.example({ name: "seed-and-previous", revision: "1", make: || [0, 4, 1, 5] }),
+		# Found by exploring: the second --previous quietly replaced the first
+		Fuzz.example({ name: "previous-twice", revision: "1", make: || [1, 3, 2, 1, 0] }),
+	],
+	name: "args",
+	generator: Fuzz.list(Fuzz.u8, 8),
+	test: args_test,
+	show: |picks| Str.inspect(args_from(picks)),
+})
+
+target = Star.suite([draw_target, names_target, previous_target, args_target])
