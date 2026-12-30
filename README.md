@@ -46,9 +46,10 @@ to their recipients:
 ```
 
 No one gives the same gift type to the same person as before, or gives to more
-than two of their previous recipients. Some previous draws leave no room for a
-new one, such as the same five or six people again; the app checks counting
-bounds first and explains why instead of searching forever. Past draws are
+than two of their previous recipients. People in the previous draw who are not
+in `people.json` are ignored, with a warning. Some previous draws leave no room
+for a new one, such as the same five or six people again; the app checks
+counting bounds first and explains why instead of searching forever. Past draws are
 recorded in `past-gens/`.
 
 ## Layout
