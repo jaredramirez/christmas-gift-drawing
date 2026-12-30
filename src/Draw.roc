@@ -14,7 +14,6 @@ Draw := [].{
 		TooFewPeople(U64),
 		InvalidNames(List(Str)),
 		DuplicateNames(List(Str)),
-		UnknownPreviousNames(List(Str)),
 		InvalidPrevious(List(Str)),
 		CannotAvoidPrevious(List(Str)),
 		NotEnoughNewPairings(U64, U64),
@@ -93,20 +92,42 @@ Draw := [].{
 			return Err(DuplicateNames(duplicates))
 		}
 
-		previous_names = previous.to_list().join_map(|(giver, gifts)| [giver].concat(recipients(gifts)))
-		unknown = Set.from_list(previous_names.keep_if(|name| !people.contains(name)))
-		if !unknown.is_empty() {
-			return Err(UnknownPreviousNames(unknown.to_list()))
-		}
+		# Names from last year match this year's spelling, ignoring case
+		last_year = respelled(people, previous)
 
 		# Each previous giver gave four different people, none of them themselves
-		misgiven = previous.to_list().keep_if(|(giver, gifts)| !gives_properly(giver, gifts)).map(|(giver, _)| giver)
+		misgiven = last_year.to_list().keep_if(|(giver, gifts)| !gives_properly(giver, gifts)).map(|(giver, _)| giver)
 		if !misgiven.is_empty() {
 			return Err(InvalidPrevious(misgiven))
 		}
 
-		check_previous(people, previous)?
-		draw_valid(people, previous, Random.seed(seed))
+		# People who left give nothing this year, and no one can give to them again
+		staying = Dict.from_list(last_year.to_list().keep_if(|(giver, _)| people.contains(giver)))
+		check_previous(people, staying)?
+		draw_valid(people, staying, Random.seed(seed))
+	}
+
+	## The previous draw with each name written as the matching person writes
+	## it, ignoring ASCII case, so a name whose capitals changed is not taken
+	## for someone who left
+	respelled : List(Str), Assignments -> Assignments
+	respelled = |people, previous| {
+		by_key = Dict.from_list(people.map(|person| (person.with_ascii_lowercased(), person)))
+		spell = |name| by_key.get(name.with_ascii_lowercased()) ?? name
+		Dict.from_list(previous.to_list().map(|(giver, gifts)| (spell(giver), { small1: spell(gifts.small1), small2: spell(gifts.small2), big: spell(gifts.big), book: spell(gifts.book) })))
+	}
+
+	## The names in the previous draw that are not among the people, in the
+	## order they first appear. The draw ignores what they gave.
+	departed : List(Str), Assignments -> List(Str)
+	departed = |people, previous| {
+		var $gone = []
+		for name in respelled(people, previous).to_list().join_map(|(giver, gifts)| [giver].concat(recipients(gifts))) {
+			if !people.contains(name) and !$gone.contains(name) {
+				$gone = $gone.append(name)
+			}
+		}
+		$gone
 	}
 
 	## The names that name the same person as another, ignoring ASCII case, as
@@ -382,9 +403,13 @@ expect Draw.draw(["1", "2", "3", "2", "1", "1"], Dict.empty(), 0) == Err(Duplica
 expect Draw.draw(["Eve", "Ann", "BOB", "Cal", "Bob"], Dict.empty(), 0) == Err(DuplicateNames(["BOB", "Bob"]))
 expect Draw.draw(["Eve", "Ann", "BOB", "  ", "Bob "], Dict.empty(), 0) == Err(InvalidNames(["  ", "Bob "]))
 
+# Someone who left is ignored, whether they gave or received last time
 expect {
-	previous = Dict.from_list([("9", { small1: "1", small2: "2", big: "3", book: "9" })])
-	Draw.draw(test_people, previous, 0) == Err(UnknownPreviousNames(["9"]))
+	previous = Dict.from_list([("9", { small1: "1", small2: "2", big: "3", book: "4" }), ("1", { small1: "2", small2: "3", big: "4", book: "9" })])
+	match Draw.draw(test_people, previous, 0) {
+		Ok(next) => Draw.is_valid(test_people, next) and Draw.respects_previous(previous, next) and Draw.departed(test_people, previous) == ["9"]
+		Err(_) => Bool.False
+	}
 }
 
 # A previous draw where someone gave to themselves, or gave one person two gifts, is refused
@@ -445,4 +470,14 @@ expect {
 		Ok($all_ok)
 	}
 	lists_others(7) == Ok(True)
+}
+
+# A name whose capitals changed since last year is the same person, not someone who left
+expect {
+	five = ["Ann", "Bob", "Cal", "Dee", "Eve"]
+	lower = five.map(|name| name.with_ascii_lowercased())
+	match Draw.draw(lower, Dict.empty(), 0) {
+		Ok(previous) => Draw.draw(five, previous, 1) == Err(CannotAvoidPrevious(five)) and Draw.departed(five, previous).is_empty()
+		Err(_) => Bool.False
+	}
 }

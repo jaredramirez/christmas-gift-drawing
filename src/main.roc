@@ -70,6 +70,10 @@ run! = |os_args| {
 		File(path) => read_json!(path)?
 		NoPrevious => Dict.empty()
 	}
+	departed = Draw.departed(names, previous)
+	if !departed.is_empty() {
+		Stderr.line!("Not in people.json, so ignored from the previous draw: ${Str.join_with(departed, ", ")}")?
+	}
 
 	seed = match args.seed {
 		Fixed(value) => value
@@ -103,7 +107,6 @@ error_message = |err|
 		TooFewPeople(count) => "At least ${Draw.min_people.to_str()} people are needed, but there are ${count.to_str()}"
 		InvalidNames(names) => "Names must not be blank or start or end with a space: ${Str.join_with(names.map(Str.inspect), ", ")}"
 		DuplicateNames(names) => "Names must be unique, ignoring case, but these repeat: ${Str.join_with(names, ", ")}"
-		UnknownPreviousNames(names) => "Names in the previous draw are not in people.json: ${Str.join_with(names, ", ")}"
 		InvalidPrevious(names) => "The previous draw breaks the rules: these people gave to themselves or gave one person two gifts: ${Str.join_with(names, ", ")}"
 		CannotAvoidPrevious(names) =>
 			"No draw can avoid the previous one: these people have fewer than 2 others they did not give to last time: ${Str.join_with(names, ", ")}"

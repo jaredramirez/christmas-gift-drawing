@@ -120,9 +120,9 @@ names_target = Fuzz.target_with({
 this_year : List(Str)
 this_year = ["A", "B", "C", "D", "E", "F", "G"]
 
-## Who a previous draw may name
+## Who a previous draw may name: this year's people, and X and Y, who left
 previous_pool : List(Str)
-previous_pool = this_year
+previous_pool = this_year.concat(["X", "Y"])
 
 ## Every five bytes give one giver and their four recipients, all picked from
 ## `previous_pool`
@@ -172,6 +172,9 @@ previous_target = Fuzz.target_with({
 		Fuzz.example({ name: "one-giver", revision: "1", make: || [0, 1, 2, 3, 4] }),
 		# Found by exploring: A gave all four gifts to A
 		Fuzz.example({ name: "gave-to-self", revision: "1", make: || [0, 0, 0, 0, 0] }),
+		# Found by exploring: X, who left, stopped the draw
+		Fuzz.example({ name: "giver-left", revision: "1", make: || [7, 0, 1, 2, 3] }),
+		Fuzz.example({ name: "recipient-left", revision: "1", make: || [0, 8, 1, 2, 3] }),
 	],
 	name: "previous",
 	generator: Fuzz.list(Fuzz.u8, 40),
