@@ -103,6 +103,8 @@ main! : List(OsStr) => Try({}, _)
 main! = |args|
 	match run!(args) {
 		Ok({}) => Ok({})
+		# The reader stopped reading, as `head` does, so there is no one to tell
+		Err(StdoutErr(BrokenPipe)) => Ok({})
 		Err(err) => {
 			Stderr.line!(error_message(err))?
 			Err(Exit(1))
