@@ -64,7 +64,8 @@ recorded in `past-gens/`.
 - `src/main.roc`: the command line app
 - `src/Draw.roc`: the draw, as pure functions of the people, previous draw, and seed
 - `src/Args.roc`: command line parsing
-- Base64 for the links comes from [niclas-ahden/roc-base64](https://github.com/niclas-ahden/roc-base64)
+- Base64 for the links comes from [niclas-ahden/roc-base64](https://github.com/niclas-ahden/roc-base64);
+  links use its URL-safe, unpadded `encode_url`
 - `src/follow-up.roc`: texts everyone a new link with `other_givers` over iMessage,
   rebuilt from `past-gens/2026.txt`. `just follow-up prepare` writes the messages,
   `just follow-up contacts` saves phone numbers to `phones.json`, and

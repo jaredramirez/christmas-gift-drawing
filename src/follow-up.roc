@@ -176,7 +176,7 @@ build_messages = |assignments| {
 			book: gifts.book,
 			other_givers: Draw.other_givers(givers, gifts)?,
 		}
-		data = Base64.encode(Json.to_str(payload).to_utf8())
+		data = Base64.encode_url(Json.to_str(payload).to_utf8())
 		$messages = $messages.append({ name, message: message_text("${base_url}${data}") })
 	}
 	Ok($messages)
@@ -491,7 +491,7 @@ expect {
 	rebuild([("Ada", padded)]) == Err(NotRoundTrip(1))
 }
 
-# The decoder accepts base64 without padding, but the links always have it,
+# The decoder accepts base64 without padding, but the 2026 links all have it,
 # so unpadded data is refused
 expect {
 	data = Base64.encode("{\"big\":\"Cy\",\"book\":\"Dot\",\"recipient\":\"Ada\",\"small1\":\"Bea\",\"small2\":\"Eli\"}".to_utf8())
@@ -528,7 +528,7 @@ expect {
 		for m in messages {
 			link_lines = m.message.split_on("\n").keep_if(|line| line.contains(base_url))
 			gifts = assignments.get(m.name)?
-			expected = Base64.encode(
+			expected = Base64.encode_url(
 				Json.to_str({
 					recipient: m.name,
 					small1: gifts.small1,
