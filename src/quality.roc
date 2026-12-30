@@ -9,6 +9,7 @@ import Args
 import Base64Proof
 import CheckerModel
 import Draw
+import GiveUpModel
 import RefusalModel
 
 ## People named "0", "1", ...
@@ -283,4 +284,6 @@ target = Star.suite([
 	CheckerModel.gives_target,
 	RefusalModel.five_target,
 	RefusalModel.six_walk_target,
+	GiveUpModel.eight_target,
+	GiveUpModel.follow_up_target,
 ])
