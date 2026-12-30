@@ -1,4 +1,5 @@
 app [target] {
+	b64: "https://github.com/niclas-ahden/roc-base64/releases/download/1.0.3/NnPiigz8foJaTpjCYykaPBb3H48jpMCQEoj6nrE73k3.tar.zst",
 	rand: "https://github.com/kili-ilo/roc-random/releases/download/0.9.3/HoULZB8QzktiNPYSe9myzy9JQzm1nMbjDPVWoA63QpVf.tar.zst",
 	star: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.12.0/7EmMX5DqWBktmkDiNwF9BQquac3AjPPZ66uM6nNNv1v9.tar.zst",
 }

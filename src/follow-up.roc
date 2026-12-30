@@ -1,4 +1,5 @@
 app [main!] {
+	b64: "https://github.com/niclas-ahden/roc-base64/releases/download/1.0.3/NnPiigz8foJaTpjCYykaPBb3H48jpMCQEoj6nrE73k3.tar.zst",
 	pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
 	rand: "https://github.com/kili-ilo/roc-random/releases/download/0.9.3/HoULZB8QzktiNPYSe9myzy9JQzm1nMbjDPVWoA63QpVf.tar.zst",
 }
@@ -9,7 +10,7 @@ import pf.Path
 import pf.Sleep
 import pf.Stderr
 import pf.Stdout
-import Base64
+import b64.Base64
 import Draw
 
 base_url : Str
@@ -135,7 +136,7 @@ rebuild = |people| {
 		if payload.recipient != name {
 			return Err(BadLine($line_number))
 		}
-		reencoded = Base64.encode(Json.to_str(payload).to_utf8()) ? |_| NotRoundTrip($line_number)
+		reencoded = Base64.encode(Json.to_str(payload).to_utf8())
 		if reencoded != data {
 			return Err(NotRoundTrip($line_number))
 		}
@@ -162,7 +163,7 @@ message_text = |link|
 	)
 
 ## Each person's follow-up text, with a link that adds other_givers
-build_messages : Draw.Assignments -> Try(List(Message), [MissingGiver(Str), OutOfBounds, BadUtf8(_)])
+build_messages : Draw.Assignments -> Try(List(Message), [MissingGiver(Str)])
 build_messages = |assignments| {
 	givers = Draw.gift_givers(assignments)?
 	var $messages = []
@@ -175,7 +176,7 @@ build_messages = |assignments| {
 			book: gifts.book,
 			other_givers: Draw.other_givers(givers, gifts)?,
 		}
-		data = Base64.encode(Json.to_str(payload).to_utf8())?
+		data = Base64.encode(Json.to_str(payload).to_utf8())
 		$messages = $messages.append({ name, message: message_text("${base_url}${data}") })
 	}
 	Ok($messages)
@@ -435,7 +436,6 @@ error_message = |err|
 		NotRoundTrip(line) => "Line ${line.to_str()} of ${gens_file} does not re-encode to the same link data"
 		InvalidDraw => "The draw in ${gens_file} breaks the gift rules"
 		MissingGiver(name) => "Bug: the draw has no giver for ${name}"
-		OutOfBounds | BadUtf8(_) => "Bug: could not encode a link"
 		ContactsFailed(name) => "Could not search Contacts for ${name}; check that this terminal may control Contacts in System Settings > Privacy & Security > Automation"
 		Unresolved(problems) => "Could not find a phone number for everyone. Rerun with --as NAME CONTACT, or add them to ${phones_file} by hand:\n${Str.join_with(problems, "\n")}"
 		BadMessageLine(line) => "Line ${line.to_str()} of ${messages_file} is not a name and message; rerun prepare"
@@ -469,7 +469,7 @@ test_gens = |seed| {
 	for (name, gifts) in assignments.to_list() {
 		payload : Payload
 		payload = { recipient: name, small1: gifts.small1, small2: gifts.small2, big: gifts.big, book: gifts.book }
-		data = Base64.encode(Json.to_str(payload).to_utf8())?
+		data = Base64.encode(Json.to_str(payload).to_utf8())
 		$lines = $lines.append("${name} ${data}")
 	}
 	Ok(Str.join_with($lines, "\n").concat("\n"))
@@ -488,10 +488,15 @@ expect {
 # Data that decodes but re-encodes differently is refused
 expect {
 	padded = Base64.encode(" {\"big\":\"Cy\",\"book\":\"Dot\",\"recipient\":\"Ada\",\"small1\":\"Bea\",\"small2\":\"Eli\"}".to_utf8())
-	match padded {
-		Ok(data) => rebuild([("Ada", data)]) == Err(NotRoundTrip(1))
-		Err(_) => False
-	}
+	rebuild([("Ada", padded)]) == Err(NotRoundTrip(1))
+}
+
+# The decoder accepts base64 without padding, but the links always have it,
+# so unpadded data is refused
+expect {
+	data = Base64.encode("{\"big\":\"Cy\",\"book\":\"Dot\",\"recipient\":\"Ada\",\"small1\":\"Bea\",\"small2\":\"Eli\"}".to_utf8())
+	unpadded = data.drop_suffix("=").drop_suffix("=")
+	unpadded != data and rebuild([("Ada", unpadded)]) == Err(NotRoundTrip(1))
 }
 
 # A line owned by someone else, bad base64, and a missing space are refused
@@ -532,7 +537,7 @@ expect {
 					book: gifts.book,
 					other_givers: Draw.other_givers(givers, gifts)?,
 				}).to_utf8(),
-			)?
+			)
 			$all_ok = $all_ok
 				and link_lines == ["${base_url}${expected}"]
 				and m.message.ends_with("\n${base_url}${expected}")

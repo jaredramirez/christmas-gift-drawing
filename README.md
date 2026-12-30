@@ -3,8 +3,9 @@
 Development requires [Nix](https://nixos.org/download/) and
 [devenv 2.x](https://devenv.sh/getting-started/). The environment pins
 Roc 0.1.0 and devenv modules v2.1.2; `devenv.lock` pins the Nix inputs.
-The app uses the [basic-cli](https://github.com/roc-lang/basic-cli) platform
-and [roc-random](https://github.com/kili-ilo/roc-random), which Roc downloads
+The app uses the [basic-cli](https://github.com/roc-lang/basic-cli) platform,
+[roc-random](https://github.com/kili-ilo/roc-random), and
+[roc-base64](https://github.com/niclas-ahden/roc-base64), which Roc downloads
 on first use.
 
 ```sh
@@ -57,7 +58,7 @@ recorded in `past-gens/`.
 - `src/main.roc`: the command line app
 - `src/Draw.roc`: the draw, as pure functions of the people, previous draw, and seed
 - `src/Args.roc`: command line parsing
-- `src/Base64.roc`: base64 encoding and decoding for the links
+- Base64 for the links comes from [niclas-ahden/roc-base64](https://github.com/niclas-ahden/roc-base64)
 - `src/follow-up.roc`: texts everyone a new link with `other_givers` over iMessage,
   rebuilt from `past-gens/2026.txt`. `just follow-up prepare` writes the messages,
   `just follow-up contacts` saves phone numbers to `phones.json`, and
@@ -77,7 +78,7 @@ and keep the inputs that found bugs as examples.
 
 | Check | How | Covers |
 | --- | --- | --- |
-| Base64 loses nothing | Solve proofs; the 3-byte one is paired with the compiled encoder, and a round-trip fuzz target covers the rest | Every 1, 2 and 3 byte chunk |
+| Base64 loses nothing | Solve proofs; the 3-byte one is paired with the library's compiled encoder, and a round-trip fuzz target checks the library against an independent decoder | Every 1, 2 and 3 byte chunk |
 | `is_valid` accepts exactly the draws that follow the rules | Model search against `Exact` | Every draw of 5 people, and every input to its two parts |
 | The counting bounds never refuse a possible draw | Model search, `Exact` decides | Every previous draw of 5 people, followed by the same 5 or one more |
 | The draw never gives up when a draw exists | Model search and fuzzing | Every previous draw of 5 people followed by 8, and joins and departures from 5 to 8 |
