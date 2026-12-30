@@ -116,4 +116,67 @@ names_target = Fuzz.target_with({
 	show: |picks| Str.inspect(names_from(picks)),
 })
 
-target = Star.suite([draw_target, names_target])
+## The people in this year's draw for the previous-draw target
+this_year : List(Str)
+this_year = ["A", "B", "C", "D", "E", "F", "G"]
+
+## Who a previous draw may name
+previous_pool : List(Str)
+previous_pool = this_year
+
+## Every five bytes give one giver and their four recipients, all picked from
+## `previous_pool`
+previous_from : List(U8) -> Draw.Assignments
+previous_from = |bytes| {
+	pick = |byte| previous_pool.get(byte.to_u64() % previous_pool.len()) ?? ""
+	var $previous = Dict.empty()
+	var $rest = bytes
+	while $rest.len() >= 5 {
+		chunk = $rest.take_first(5).map(pick)
+		$rest = $rest.drop_first(5)
+		match chunk {
+			[giver, small1, small2, big, book] => {
+				$previous = $previous.insert(giver, { small1, small2, big, book })
+			}
+			_ => {}
+		}
+	}
+	$previous
+}
+
+## A giver's previous gifts follow the rules for one giver
+gives_properly : (Str, Draw.Gifts(Str)) -> Bool
+gives_properly = |(giver, gifts)| {
+	names = Draw.recipients(gifts)
+	!names.contains(giver) and Set.from_list(names).len() == names.len()
+}
+
+## A follow-up draw refuses a previous draw that breaks the rules for a giver,
+## and otherwise follows the rules and respects it, or explains why it cannot
+previous_test : List(U8) -> Fuzz.Outcome
+previous_test = |bytes| {
+	previous = previous_from(bytes)
+	well_formed = previous.to_list().all(gives_properly)
+	match Draw.draw(this_year, previous, 0) {
+		Ok(_) if !well_formed => crash "the draw accepted a previous draw that breaks the rules: ${Str.inspect(previous)}"
+		Ok(next) if Draw.is_valid(this_year, next) and Draw.respects_previous(previous, next) => Fuzz.keep
+		Ok(_) => crash "the draw broke a rule"
+		Err(InvalidPrevious(_)) if !well_formed => Fuzz.keep
+		Err(CannotAvoidPrevious(_)) | Err(NotEnoughNewPairings(_, _)) | Err(GaveUp) if well_formed => Fuzz.keep
+		Err(err) => crash "the draw refused ${Str.inspect(previous)} with ${Str.inspect(err)}"
+	}
+}
+
+previous_target = Fuzz.target_with({
+	examples: [
+		Fuzz.example({ name: "one-giver", revision: "1", make: || [0, 1, 2, 3, 4] }),
+		# Found by exploring: A gave all four gifts to A
+		Fuzz.example({ name: "gave-to-self", revision: "1", make: || [0, 0, 0, 0, 0] }),
+	],
+	name: "previous",
+	generator: Fuzz.list(Fuzz.u8, 40),
+	test: previous_test,
+	show: |bytes| Str.inspect(previous_from(bytes)),
+})
+
+target = Star.suite([draw_target, names_target, previous_target])
