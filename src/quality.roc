@@ -9,6 +9,7 @@ import Args
 import Base64Proof
 import CheckerModel
 import Draw
+import YearsModel
 import GiveUpModel
 import RefusalModel
 
@@ -286,4 +287,6 @@ target = Star.suite([
 	RefusalModel.six_walk_target,
 	GiveUpModel.eight_target,
 	GiveUpModel.follow_up_target,
+	YearsModel.target,
+	YearsModel.walk_target,
 ])
