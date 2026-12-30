@@ -1,0 +1,23 @@
+name: Nightly
+
+on:
+  schedule:
+    # 3am Pacific
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Full roc-star suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: just verify 60
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roc-star-results
+          path: .roc-star/results.sqlite
+          if-no-files-found: ignore

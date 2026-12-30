@@ -16,8 +16,11 @@ just test
 
 With direnv installed, `direnv allow` activates the same environment automatically.
 
-CI runs `just check`, `just test` and `just verify` on every pull request and
-push to main, with the Roc release and checksum from `devenv.nix`.
+CI runs `just check`, `just test` and `just verify-quick` on every pull request
+and push to main, and the full `just verify 60` every night, with the Roc
+release and checksum from `devenv.nix`. `verify-quick` skips the three slowest
+model searches and fuzzes each target for three seconds; about 90 seconds of
+either run is compiling roc-star's solver and model checker.
 
 Create `people.json` with an ordered list of people (names must be unique):
 
