@@ -15,6 +15,7 @@ Draw := [].{
 		InvalidNames(List(Str)),
 		DuplicateNames(List(Str)),
 		UnknownPreviousNames(List(Str)),
+		InvalidPrevious(List(Str)),
 		CannotAvoidPrevious(List(Str)),
 		NotEnoughNewPairings(U64, U64),
 		GaveUp,
@@ -48,6 +49,13 @@ Draw := [].{
 
 	recipients : Gifts(p) -> List(p)
 	recipients = |gifts| [gifts.small1, gifts.small2, gifts.big, gifts.book]
+
+	## The giver gives to four different people, none of them themselves
+	gives_properly : Str, Gifts(Str) -> Bool
+	gives_properly = |giver, gifts| {
+		names = recipients(gifts)
+		!names.contains(giver) and Set.from_list(names).len() == names.len()
+	}
 
 	## Pair each item with its neighbor, and the last item with the first
 	##
@@ -89,6 +97,12 @@ Draw := [].{
 		unknown = Set.from_list(previous_names.keep_if(|name| !people.contains(name)))
 		if !unknown.is_empty() {
 			return Err(UnknownPreviousNames(unknown.to_list()))
+		}
+
+		# Each previous giver gave four different people, none of them themselves
+		misgiven = previous.to_list().keep_if(|(giver, gifts)| !gives_properly(giver, gifts)).map(|(giver, _)| giver)
+		if !misgiven.is_empty() {
+			return Err(InvalidPrevious(misgiven))
 		}
 
 		check_previous(people, previous)?
@@ -300,12 +314,7 @@ Draw := [].{
 				people.all(|person| received.count_if(|name| name == person) == 1)
 			},
 		)
-		distinct = assignments.to_list().all(
-			|(giver, gifts)| {
-				names = recipients(gifts)
-				!names.contains(giver) and names.all(|name| names.count_if(|other| other == name) == 1)
-			},
-		)
+		distinct = assignments.to_list().all(|(giver, gifts)| gives_properly(giver, gifts))
 		assignments.keys() == people and gives_once and distinct
 	}
 
@@ -376,6 +385,12 @@ expect Draw.draw(["Eve", "Ann", "BOB", "  ", "Bob "], Dict.empty(), 0) == Err(In
 expect {
 	previous = Dict.from_list([("9", { small1: "1", small2: "2", big: "3", book: "9" })])
 	Draw.draw(test_people, previous, 0) == Err(UnknownPreviousNames(["9"]))
+}
+
+# A previous draw where someone gave to themselves, or gave one person two gifts, is refused
+expect {
+	previous = Dict.from_list([("1", { small1: "1", small2: "1", big: "1", book: "1" }), ("2", { small1: "3", small2: "3", big: "4", book: "5" }), ("3", { small1: "1", small2: "2", big: "4", book: "5" })])
+	Draw.draw(test_people, previous, 0) == Err(InvalidPrevious(["1", "2"]))
 }
 
 # A follow-up draw with a newcomer respects the previous one
