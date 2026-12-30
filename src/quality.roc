@@ -7,6 +7,7 @@ import star.Fuzz
 import star.Star
 import Args
 import Base64Proof
+import CheckerModel
 import Draw
 
 ## People named "0", "1", ...
@@ -275,4 +276,8 @@ target = Star.suite([
 	Base64Proof.one_byte_target,
 	Base64Proof.two_byte_target,
 	Base64Proof.round_trip_target,
+	CheckerModel.draws_target,
+	CheckerModel.six_walk_target,
+	CheckerModel.receives_target,
+	CheckerModel.gives_target,
 ])
