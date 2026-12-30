@@ -56,6 +56,7 @@ recorded in `past-gens/`.
 
 - `src/main.roc`: the command line app
 - `src/Draw.roc`: the draw, as pure functions of the people, previous draw, and seed
+- `src/Args.roc`: command line parsing
 - `src/Base64.roc`: base64 encoding and decoding for the links
 - `src/follow-up.roc`: texts everyone a new link with `other_givers` over iMessage,
   rebuilt from `past-gens/2026.txt`. `just follow-up prepare` writes the messages,
@@ -65,5 +66,32 @@ recorded in `past-gens/`.
   suite that checks the draw rules. `just verify` runs every target once and
   writes its evidence to `.roc-star/results.sqlite`; `just fuzz draw 30`
   explores one fuzz target for 30 seconds. The shipped app does not depend on
-  roc-star.
+  roc-star. The other modules in `src/` are its checks.
 - `roc-bugs/`: small reproductions of problems found in Roc and its libraries
+
+## What the quality suite checks
+
+`just verify` runs every check below once, in about six minutes. Exhaustive
+searches cover every case in a small world; fuzz targets sample larger ones
+and keep the inputs that found bugs as examples.
+
+| Check | How | Covers |
+| --- | --- | --- |
+| Base64 loses nothing | Solve proofs; the 3-byte one is paired with the compiled encoder, and a round-trip fuzz target covers the rest | Every 1, 2 and 3 byte chunk |
+| `is_valid` accepts exactly the draws that follow the rules | Model search against `Exact` | Every draw of 5 people, and every input to its two parts |
+| The counting bounds never refuse a possible draw | Model search, `Exact` decides | Every previous draw of 5 people, followed by the same 5 or one more |
+| The draw never gives up when a draw exists | Model search and fuzzing | Every previous draw of 5 people followed by 8, and joins and departures from 5 to 8 |
+| Year over year, every draw follows the rules or is refused with a reason | Model search | Every history of 5 draws, joins and departures from 7 people |
+| Each link names the right other givers | Model search | Every draw of 5 people |
+
+`src/Exact.roc` is the reference: a plain backtracking search that shares no
+code with the draw. It finds 1,344 draws of 5 people and 1,128,960 of 6,
+the counts OEIS A000479 gives for Latin squares with a constant diagonal.
+
+Searches of 6 people or more are fuzzed rather than exhausted, so a pass
+there is evidence, not proof. Proving that no draw exists for 7 people takes
+`Exact` seconds per case, so the 7-person refusals rest on the counting
+argument in `Draw.check_previous`. The draw only makes draws where each gift
+type is one cycle through everyone, so it can never make some draws that
+`is_valid` and `Exact` accept, and nothing checks that the draws it can make
+are equally likely.
