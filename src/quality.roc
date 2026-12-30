@@ -6,6 +6,7 @@ app [target] {
 import star.Fuzz
 import star.Star
 import Args
+import Base64Proof
 import Draw
 
 ## People named "0", "1", ...
@@ -265,4 +266,13 @@ args_target = Fuzz.target_with({
 	show: |picks| Str.inspect(args_from(picks)),
 })
 
-target = Star.suite([draw_target, names_target, previous_target, args_target])
+target = Star.suite([
+	draw_target,
+	names_target,
+	previous_target,
+	args_target,
+	Base64Proof.chunk_target,
+	Base64Proof.one_byte_target,
+	Base64Proof.two_byte_target,
+	Base64Proof.round_trip_target,
+])
