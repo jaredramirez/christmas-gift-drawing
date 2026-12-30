@@ -1,0 +1,27 @@
+name: Set up Roc and just
+description: Install the Roc release and checksum pinned in devenv.nix, and just
+
+runs:
+  using: composite
+  steps:
+    - name: Install Roc
+      shell: bash
+      run: |
+        version=$(sed -n 's/^ *version = "\(.*\)";/\1/p' devenv.nix)
+        sha256=$(grep -A1 'target = "linux_x86_64"' devenv.nix | sed -n 's/^ *sha256 = "\(.*\)";/\1/p')
+        test -n "$version" && test -n "$sha256"
+        curl -fsSL -o roc.tar.gz "https://github.com/roc-lang/roc/releases/download/$version/roc-linux_x86_64-$version.tar.gz"
+        echo "$sha256  roc.tar.gz" | sha256sum -c
+        mkdir -p "$RUNNER_TEMP/roc"
+        tar -xzf roc.tar.gz -C "$RUNNER_TEMP/roc"
+        rm roc.tar.gz
+        echo "$(dirname "$(find "$RUNNER_TEMP/roc" -name roc -type f | head -1)")" >> "$GITHUB_PATH"
+    - name: Install just
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y just
+    - name: Cache Roc packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/roc/packages
+        key: roc-packages-${{ hashFiles('src/*.roc') }}
+        restore-keys: roc-packages-

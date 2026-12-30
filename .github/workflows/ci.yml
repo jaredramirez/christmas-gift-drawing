@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Check and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: just check
+      - run: just test
+
+  verify:
+    name: roc-star suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: just verify 10
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roc-star-results
+          path: .roc-star/results.sqlite
+          if-no-files-found: ignore
