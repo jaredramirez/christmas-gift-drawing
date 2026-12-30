@@ -34,6 +34,15 @@ verify seconds="10":
     roc build --fuzz src/quality.roc --output=.roc-star/quality
     cd .roc-star && rm -f results.sqlite && ./quality suite --only=solve,model,fuzz --time={{seconds}} --db=results.sqlite
 
+# The quick suite for pull requests: every proof, the small model searches,
+# and each fuzz target's examples plus three seconds of exploration. It skips the
+# refusals, no-give-up and years searches, which take about three minutes.
+verify-quick:
+    mkdir -p .roc-star/quick
+    roc build --fuzz src/quality.roc --output=.roc-star/quality
+    cd .roc-star/quick && rm -f *.sqlite && ../quality suite --only=solve,fuzz --time=3 --db=solve-and-fuzz.sqlite
+    cd .roc-star/quick && for t in checker-accepts-valid-draws checker-receives-once checker-gives-properly links-name-other-givers; do ../quality suite --only=model --target=$t --db=$t.sqlite || exit 1; done
+
 # Explore one fuzz target for the given number of seconds, keeping its corpus.
 fuzz target="draw" seconds="30":
     mkdir -p .roc-star

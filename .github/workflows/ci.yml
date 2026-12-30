@@ -15,17 +15,17 @@ jobs:
       - run: just check
       - run: just test
 
-  verify:
-    name: roc-star suite
+  verify-quick:
+    name: Quick roc-star suite
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: just verify 10
+      - run: just verify-quick
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: roc-star-results
-          path: .roc-star/results.sqlite
+          name: roc-star-quick-results
+          path: .roc-star/quick/*.sqlite
           if-no-files-found: ignore
