@@ -1,0 +1,146 @@
+import star.Fuzz
+import star.Solve
+import Base64
+
+## Proofs that the link encoder loses nothing, for every possible input
+##
+## `Base64.encode` turns each three bytes into one 24-bit number and cuts it
+## into four 6-bit indices into the 64-letter alphabet; a final one or two
+## bytes are padded with zero bytes. Solve proves the arithmetic of one chunk
+## for all 2^24 inputs at once, and the round-trip target fuzzes the list
+## handling around it.
+Base64Proof := [].{
+
+	## The symbolic copy of `Base64.join` and `Base64.index`: the four indices
+	## of a chunk, most significant first
+	indices : { b0 : Solve.Uint, b1 : Solve.Uint, b2 : Solve.Uint } -> List(Solve.Uint)
+	indices = |{ b0, b1, b2 }| {
+		n = b0.to_width(32).shl_wrap(16).bitwise_or(b1.to_width(32).shl_wrap(8)).bitwise_or(b2.to_width(32)).shared()
+		[18, 12, 6, 0].map(|shift| n.shr_wrap(shift).bitwise_and(Solve.num(63)))
+	}
+
+	## The four indices put back together into one 24-bit number
+	reassemble : List(Solve.Uint) -> Solve.Uint
+	reassemble = |parts| {
+		var $n = Solve.Uint.from_u32(0)
+		for part in parts {
+			$n = $n.shl_wrap(6).bitwise_or(part)
+		}
+		$n
+	}
+
+	## Every chunk's indices fit the alphabet and put back together give its
+	## three bytes. The paired check runs the compiled `Base64.join` and
+	## `Base64.index` on the proof's edge cases and compares.
+	chunk_target = Solve.prove_and_check_derived({
+		name: "base64-chunk",
+		vars: { b0: Solve.u8, b1: Solve.u8, b2: Solve.u8 }.Solve,
+		given: |_| Solve.truth(Bool.True),
+		symbolic: |v| reassemble(indices(v)),
+		claim: |v, out| {
+			bytes = v.b0.to_width(32).shl_wrap(16).bitwise_or(v.b1.to_width(32).shl_wrap(8)).bitwise_or(v.b2.to_width(32))
+			alphabet_size = Solve.num(Base64.alphabet.len())
+			Solve.all(indices(v).map(|i| i.lt(alphabet_size)).append(out.eq(bytes)))
+		},
+		concrete: |v| {
+			n = Base64.join(v.b0.value().to_u8_wrap(), v.b1.value().to_u8_wrap(), v.b2.value().to_u8_wrap())
+			[18, 12, 6, 0].fold(0.U64, |acc, shift| acc.shl_wrap(6).bitwise_or(Base64.index(n, shift)))
+		},
+	})
+
+	## A last single byte is written as two characters: they hold the byte,
+	## and the four bits after it are zero, so the text has one reading
+	one_byte_target = Solve.prove_target({
+		name: "base64-one-byte-tail",
+		vars: Solve.map(Solve.u8, |b0| { b0: b0 }),
+		claim: |{ b0 }| {
+			parts = indices({ b0, b1: Solve.Uint.from_u8(0), b2: Solve.Uint.from_u8(0) })
+			match parts {
+				[i0, i1, ..] => Solve.all([i0.shl_wrap(2).bitwise_or(i1.shr_wrap(4)).bitwise_and(Solve.num(255)).eq(b0.to_width(32)), i1.bitwise_and(Solve.num(15)).eq(Solve.num(0))])
+				_ => Solve.truth(Bool.False)
+			}
+		},
+	})
+
+	## A last pair of bytes is written as three characters: they hold both
+	## bytes, and the two bits after them are zero
+	two_byte_target = Solve.prove_target({
+		name: "base64-two-byte-tail",
+		vars: { b0: Solve.u8, b1: Solve.u8 }.Solve,
+		claim: |{ b0, b1 }| {
+			parts = indices({ b0, b1, b2: Solve.Uint.from_u8(0) })
+			match parts {
+				[i0, i1, i2, ..] => {
+					pair = i0.shl_wrap(10).bitwise_or(i1.shl_wrap(4)).bitwise_or(i2.shr_wrap(2))
+					Solve.all([pair.eq(b0.to_width(32).shl_wrap(8).bitwise_or(b1.to_width(32))), i2.bitwise_and(Solve.num(3)).eq(Solve.num(0))])
+				}
+				_ => Solve.truth(Bool.False)
+			}
+		},
+	})
+
+	## A plain decoder, written from RFC 4648 and sharing no code with the encoder
+	decode : Str -> Try(List(U8), [Invalid])
+	decode = |text| {
+		value_of = |c|
+			if c >= 'A' and c <= 'Z' {
+				Ok(c - 'A')
+			} else if c >= 'a' and c <= 'z' {
+				Ok(c - 'a' + 26)
+			} else if c >= '0' and c <= '9' {
+				Ok(c - '0' + 52)
+			} else if c == '+' {
+				Ok(62)
+			} else if c == '/' {
+				Ok(63)
+			} else {
+				Err(Invalid)
+			}
+		chars = text.to_utf8()
+		if chars.len() % 4 != 0 {
+			return Err(Invalid)
+		}
+		var $out = []
+		var $rest = chars
+		while !$rest.is_empty() {
+			quad = $rest.take_first(4)
+			$rest = $rest.drop_first(4)
+			padding = quad.count_if(|c| c == '=')
+			if padding > 2 or (padding > 0 and !$rest.is_empty()) or quad.take_first(4 - padding).any(|c| c == '=') {
+				return Err(Invalid)
+			}
+			var $n = 0.U32
+			for c in quad {
+				v = if (c == '=') 0 else value_of(c)?
+				$n = $n.shl_wrap(6).bitwise_or(v.to_u32())
+			}
+			bytes = [$n.shr_zf_wrap(16).to_u8_wrap(), $n.shr_zf_wrap(8).to_u8_wrap(), $n.to_u8_wrap()]
+			$out = $out.concat(bytes.take_first(3 - padding))
+		}
+		Ok($out)
+	}
+
+	## Encoding any bytes gives standard padded base64 that decodes back to them
+	round_trip_test : List(U8) -> Fuzz.Outcome
+	round_trip_test = |bytes|
+		match Base64.encode(bytes) {
+			Ok(text) if text.to_utf8().len() == (bytes.len() + 2) // 3 * 4 and decode(text) == Ok(bytes) => Fuzz.keep
+			other => crash "encoding ${Str.inspect(bytes)} gave ${Str.inspect(other)}"
+		}
+
+	round_trip_target = Fuzz.target_with({
+		examples: [
+			Fuzz.example({ name: "empty", revision: "1", make: || [] }),
+			Fuzz.example({ name: "every-tail", revision: "1", make: || [0, 255, 128, 63, 191] }),
+		],
+		name: "base64-round-trip",
+		generator: Fuzz.list(Fuzz.u8, 64),
+		test: round_trip_test,
+		show: |bytes| Str.inspect(bytes),
+	})
+}
+
+# The decoder agrees with RFC 4648's test vectors, so the round trip checks something
+expect Base64Proof.decode("Zm9vYmE=") == Ok("fooba".to_utf8())
+expect Base64Proof.decode("Zg==") == Ok("f".to_utf8())
+expect Base64Proof.decode("Zg=a") == Err(Invalid)

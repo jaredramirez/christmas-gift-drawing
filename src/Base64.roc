@@ -32,9 +32,13 @@ Base64 := [].{
 	join : U8, U8, U8 -> U32
 	join = |b0, b1, b2| b0.to_u32().shl_wrap(16).bitwise_or(b1.to_u32().shl_wrap(8)).bitwise_or(b2.to_u32())
 
+	## The six bits of `n` starting at `shift`, as an index into `alphabet`
+	index : U32, U8 -> U64
+	index = |n, shift| n.shr_zf_wrap(shift).bitwise_and(63).to_u64()
+
 	## The character for the six bits of `n` starting at `shift`
 	char : U32, U8 -> Try(U8, [OutOfBounds])
-	char = |n, shift| List.get(alphabet, n.shr_zf_wrap(shift).bitwise_and(63).to_u64())
+	char = |n, shift| List.get(alphabet, index(n, shift))
 
 	decode : Str -> Try(List(U8), [InvalidBase64])
 	decode = |text| decode_chunks(text.to_utf8(), [])
